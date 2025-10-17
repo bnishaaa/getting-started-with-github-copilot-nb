@@ -43,15 +43,70 @@ document.addEventListener("DOMContentLoaded", () => {
           details.participants.forEach((p) => {
             const li = document.createElement("li");
             li.className = "participant-item";
+
+            // Determine participant display text and email identifier
+            let displayText = "";
+            let email = null;
             if (typeof p === "string") {
-              li.textContent = p;
+              displayText = p;
+              email = p;
             } else if (p.name) {
-              li.textContent = p.name;
+              displayText = p.name;
+              email = p.email || null;
             } else if (p.email) {
-              li.textContent = p.email;
+              displayText = p.email;
+              email = p.email;
             } else {
-              li.textContent = String(p);
+              displayText = String(p);
             }
+
+            const span = document.createElement("span");
+            span.textContent = displayText;
+            span.className = "participant-label";
+
+            li.appendChild(span);
+
+            // Create delete button only when we have an email to identify participant
+            if (email) {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "participant-delete-btn";
+              btn.title = `Unregister ${email}`;
+
+              // Simple X icon (accessible)
+              btn.innerHTML = ` <svg class="participant-delete-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.3 5.71a1 1 0 0 0-1.41 0L12 10.59 7.11 5.7A1 1 0 0 0 5.7 7.11L10.59 12l-4.89 4.89a1 1 0 1 0 1.41 1.41L12 13.41l4.89 4.89a1 1 0 0 0 1.41-1.41L13.41 12l4.89-4.89a1 1 0 0 0 0-1.4z"></path></svg>`;
+
+              // Click handler: call unregister endpoint and remove from UI on success
+              btn.addEventListener("click", async () => {
+                try {
+                  // Optimistic UI: remove the LI immediately
+                  const removedNode = li.remove();
+
+                  const res = await fetch(
+                    `/activities/${encodeURIComponent(name)}/participants?email=${encodeURIComponent(email)}`,
+                    { method: "DELETE" }
+                  );
+
+                  if (!res.ok) {
+                    // Re-fetch activities to restore state if deletion failed
+                    await fetchActivities();
+                    const err = await res.json().catch(() => ({}));
+                    console.error("Failed to unregister:", err);
+                    alert(err.detail || "Failed to unregister participant");
+                  } else {
+                    // On success, refresh activities to update counts and lists
+                    await fetchActivities();
+                  }
+                } catch (error) {
+                  console.error("Error unregistering participant:", error);
+                  // on error re-fetch activities to restore UI
+                  await fetchActivities();
+                }
+              });
+
+              li.appendChild(btn);
+            }
+
             participantsList.appendChild(li);
           });
         } else {
@@ -99,6 +154,8 @@ document.addEventListener("DOMContentLoaded", () => {
         messageDiv.textContent = result.message;
         messageDiv.className = "success";
         signupForm.reset();
+        // Refresh activities so UI shows the newly registered participant
+        await fetchActivities();
       } else {
         messageDiv.textContent = result.detail || "An error occurred";
         messageDiv.className = "error";
